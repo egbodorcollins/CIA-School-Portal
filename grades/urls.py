@@ -24,6 +24,7 @@ urlpatterns = [
         name='password_change_done',
     ),
     path('teacher/dashboard/', views.teacher_dashboard, name='teacher_dashboard'),
+    path('teacher/class-subjects/', views.manage_class_subjects, name='manage_class_subjects'),
     path('teacher/analytics/', views.class_analytics, name='class_analytics'),
     path('teacher/current-term/', views.set_current_term, name='set_current_term'),
     path('admin-staff/announcements/', views.manage_announcements, name='manage_announcements'),

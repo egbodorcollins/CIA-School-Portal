@@ -44,6 +44,7 @@ from django.db.utils import DatabaseError
 from .forms import (
     AUTO_STUDENT_PASSWORD,
     StudentSignUpForm,
+    ClassSubjectForm,
     GradeEntryForm,
     BehavioralGradeEntryForm,
     TermSettingForm,
@@ -52,6 +53,7 @@ from .forms import (
     enroll_student_in_standard_subjects,
     get_class_code,
     PasswordResetRequestForm,
+    CLASS_CHOICES,
 )
 from .subject_map import CLASS_NAME_BY_CODE, CLASS_PROGRESSION, STANDARD_SUBJECTS
 from django.forms import HiddenInput
@@ -122,18 +124,25 @@ def _subject_codes_for_class_term(class_name, term):
 
 def _term_subjects_for_student(student, term):
     codes = _subject_codes_for_class_term(student.class_name, term)
+    parts = get_class_code(student.class_name)
+    term_digit = TERM_DIGITS.get(term)
+    if parts and term_digit:
+        class_subjects = Subject.objects.filter(code__endswith=f'{parts}{term_digit}')
+        return (class_subjects | student.subjects.filter(code__endswith=f'{parts}{term_digit}')).distinct().order_by('name', 'code')
+
     if codes:
         subjects = Subject.objects.filter(code__in=codes).order_by('name', 'code')
         if subjects.exists():
             return subjects
-
-    parts = get_class_code(student.class_name)
-    term_digit = TERM_DIGITS.get(term)
-    if parts and term_digit:
-        fallback = student.subjects.filter(code__endswith=f'{parts}{term_digit}').order_by('name', 'code')
-        if fallback.exists():
-            return fallback
     return student.subjects.all().order_by('name', 'code')
+
+
+def _class_subjects(class_name, term=None):
+    class_code = get_class_code(class_name)
+    term_digit = TERM_DIGITS.get(term or _current_period()[1])
+    if not class_code or not term_digit:
+        return Subject.objects.none()
+    return Subject.objects.filter(code__endswith=f'{class_code}{term_digit}').order_by('name', 'code')
 
 
 def _resolve_subject_for_term(subject, term):
@@ -1116,11 +1125,13 @@ def teacher_dashboard(request):
 
     subject_rosters = []
     assigned_subjects = Subject.objects.none()
+    class_subjects = Subject.objects.none()
 
     if profile.role == 'admin':
         students = Student.objects.all().order_by('last_name')
     elif profile.role == 'class_teacher':
         students = Student.objects.filter(class_name=profile.assigned_class).order_by('last_name')
+        class_subjects = _class_subjects(profile.assigned_class, _current_period()[1])
     elif profile.role == 'subject_teacher':
         assigned_subjects = _subject_teacher_subjects(profile, _current_period()[1])
         students = _subject_teacher_students(profile)
@@ -1138,10 +1149,58 @@ def teacher_dashboard(request):
         'form': form,
         'profile': profile,
         'assigned_subjects': assigned_subjects,
+        'class_subjects': class_subjects,
         'subject_rosters': subject_rosters,
         'can_request_promotion': profile.role == Profile.ROLE_CLASS_TEACHER or _user_can_approve_promotions(request.user, profile),
         'can_manage_result_publications': _user_can_approve_promotions(request.user, profile),
         'announcements': _visible_announcements_for_user(request.user),
+    })
+
+
+@login_required
+@class_teacher_or_admin_required
+def manage_class_subjects(request):
+    profile = getattr(request.user, 'profile', None)
+    class_options = [value for value, _label in CLASS_CHOICES]
+    is_scoped_class_teacher = (
+        profile
+        and profile.role == Profile.ROLE_CLASS_TEACHER
+        and not request.user.is_staff
+        and not request.user.is_superuser
+    )
+    if is_scoped_class_teacher:
+        class_options = [profile.assigned_class] if profile.assigned_class in class_options else []
+
+    selected_class = request.POST.get('class_name') or request.GET.get('class') or (class_options[0] if len(class_options) == 1 else '')
+    form_data = request.POST.copy() if request.method == 'POST' else None
+    if form_data is not None and is_scoped_class_teacher:
+        form_data['class_name'] = profile.assigned_class
+    form = ClassSubjectForm(form_data, initial={'class_name': selected_class})
+    form.fields['class_name'].choices = [(name, name) for name in class_options]
+
+    if request.method == 'POST' and form.is_valid():
+        selected_class = form.cleaned_data['class_name']
+        class_code = get_class_code(selected_class)
+        created_subjects = []
+        with transaction.atomic():
+            for digit in '123':
+                subject, _created = Subject.objects.get_or_create(
+                    code=f"{form.cleaned_data['abbreviation']} {class_code}{digit}",
+                    defaults={'name': form.cleaned_data['name']},
+                )
+                created_subjects.append(subject)
+            students = Student.objects.filter(class_name=selected_class)
+            for student in students.iterator():
+                student.subjects.add(*created_subjects)
+        messages.success(request, f"{form.cleaned_data['name']} added to {selected_class} for all three terms and enrolled for {students.count()} students.")
+        return redirect(f"{reverse('manage_class_subjects')}?{urlencode({'class': selected_class})}")
+
+    return render(request, 'grades/manage_class_subjects.html', {
+        'form': form,
+        'class_options': class_options,
+        'selected_class': selected_class,
+        'class_subjects': _class_subjects(selected_class),
+        'current_term_display': _term_display(_current_period()[1]),
     })
 
 

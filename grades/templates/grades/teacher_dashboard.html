@@ -12,6 +12,7 @@
             {% else %}
                 <a class="button button-primary" href="{% url 'register_student' %}">Register New Student</a>
                 <a class="button button-secondary" href="{% url 'class_analytics' %}">Class Analytics</a>
+                <a class="button button-secondary" href="{% url 'manage_class_subjects' %}">Manage Class Subjects</a>
                 <a class="button button-secondary" href="{% url 'enter_behavioral_assessments' %}">Enter Behavioral Assessments</a>
                 <a class="button button-secondary" href="{% url 'manage_students' %}">Manage Students</a>
                 <a class="button button-primary" href="{% url 'staff_results' %}">View & Print Results</a>
@@ -49,6 +50,20 @@
                     <p class="empty-state">No subjects have been assigned to your profile yet.</p>
                 {% endif %}
             {% else %}
+                {% if profile.role == 'class_teacher' %}
+                    <section class="analytics-section">
+                        <h3>Subjects for {{ profile.assigned_class|default:'your class' }}</h3>
+                        {% if class_subjects %}
+                            <ul>
+                                {% for subject in class_subjects %}
+                                    <li>{{ subject.name }} <span class="helper-text">({{ subject.code }})</span></li>
+                                {% endfor %}
+                            </ul>
+                        {% else %}
+                            <p class="empty-state">No subjects have been added to this class for the active term.</p>
+                        {% endif %}
+                    </section>
+                {% endif %}
                 <h3>Student Roster</h3>
                 {% if students %}
                     <ul>

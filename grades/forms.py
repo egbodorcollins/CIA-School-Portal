@@ -1,3 +1,5 @@
+import re
+
 from django import forms
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
@@ -124,12 +126,15 @@ def enroll_student_in_standard_subjects(student, class_name=None, term=None, cle
     if clear_existing:
         student.subjects.clear()
 
-    if not class_code or class_code not in STANDARD_SUBJECTS:
+    if not class_code:
         return 0
 
     abbrs = [abbr for abbr, _ in STANDARD_SUBJECTS.get(class_code, [])]
     codes = [f"{abbr} {class_code}{term_digit}" for abbr in abbrs]
-    subjects_qs = Subject.objects.filter(code__in=codes)
+    custom_subjects = Subject.objects.none()
+    for digit in '123':
+        custom_subjects = custom_subjects | Subject.objects.filter(code__endswith=f'{class_code}{digit}')
+    subjects_qs = (Subject.objects.filter(code__in=codes) | custom_subjects).distinct()
 
     if clear_existing:
         student.subjects.add(*subjects_qs)
@@ -137,6 +142,43 @@ def enroll_student_in_standard_subjects(student, class_name=None, term=None, cle
         student.subjects.set(subjects_qs)
 
     return subjects_qs.count()
+
+
+class ClassSubjectForm(forms.Form):
+    class_name = forms.ChoiceField(choices=CLASS_CHOICES, label='Class')
+    name = forms.CharField(max_length=200, label='Subject name')
+    abbreviation = forms.CharField(
+        max_length=8,
+        label='Subject code',
+        help_text='Use letters only, for example LIT or GOV. All three term versions will be created.',
+    )
+
+    def clean_abbreviation(self):
+        abbreviation = self.cleaned_data['abbreviation'].strip().upper()
+        if not re.fullmatch(r'[A-Z]{2,8}', abbreviation):
+            raise forms.ValidationError('Use 2 to 8 letters for the subject code.')
+        return abbreviation
+
+    def clean_name(self):
+        name = self.cleaned_data['name'].strip()
+        if not name:
+            raise forms.ValidationError('Enter a subject name.')
+        return name
+
+    def clean(self):
+        cleaned_data = super().clean()
+        class_code = get_class_code(cleaned_data.get('class_name'))
+        name = cleaned_data.get('name') or ''
+        abbreviation = cleaned_data.get('abbreviation')
+        if not class_code or not name or not abbreviation:
+            return cleaned_data
+
+        for digit in '123':
+            existing = Subject.objects.filter(code=f'{abbreviation} {class_code}{digit}').first()
+            if existing and existing.name.strip().casefold() != name.casefold():
+                self.add_error('name', f"Code {existing.code} is already used by {existing.name}.")
+                break
+        return cleaned_data
 
 
 class StudentSignUpForm(forms.Form):
