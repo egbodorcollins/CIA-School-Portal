@@ -6,7 +6,7 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from .forms import AUTO_STUDENT_PASSWORD, StudentSignUpForm, generate_student_id
+from .forms import AUTO_STUDENT_PASSWORD, StudentSignUpForm, enroll_student_in_standard_subjects, generate_student_id
 from .models import Announcement, BehavioralGrade, ClassPromotionRequest, Grade, Profile, ResultPublication, Student, Subject, TermSetting
 from .views import _head_teacher_comment, _session_summary_for_student
 
@@ -203,6 +203,55 @@ class PortalRenderingTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Request Promotion')
         self.assertContains(response, f"{reverse('manage_students')}#end-of-year-promotion")
+
+    def test_class_teacher_can_add_custom_subject_for_assigned_class(self):
+        TermSetting.objects.create(current_term='first_term')
+        student = Student.objects.create(
+            student_id='CIA/S12026/0001',
+            first_name='Ada',
+            last_name='King',
+            class_name='SSS 1',
+        )
+        other_student = Student.objects.create(
+            student_id='CIA/S22026/0001',
+            first_name='Ben',
+            last_name='Stone',
+            class_name='SSS 2',
+        )
+        teacher = User.objects.create_user(username='sss1teacher', password='pass12345')
+        teacher.profile.role = Profile.ROLE_CLASS_TEACHER
+        teacher.profile.assigned_class = 'SSS 1'
+        teacher.profile.save()
+        self.client.login(username='sss1teacher', password='pass12345')
+
+        response = self.client.post(reverse('manage_class_subjects'), {
+            'class_name': 'SSS 2',
+            'name': 'Literature',
+            'abbreviation': 'lit',
+        })
+
+        self.assertEqual(response.status_code, 302)
+        subjects = list(Subject.objects.filter(code__in=['LIT S11', 'LIT S12', 'LIT S13']).order_by('code'))
+        self.assertEqual(len(subjects), 3)
+        self.assertEqual(set(student.subjects.all()), set(subjects))
+        self.assertFalse(other_student.subjects.exists())
+        self.assertFalse(Subject.objects.filter(code__startswith='LIT S2').exists())
+
+        dashboard = self.client.get(reverse('teacher_dashboard'))
+        self.assertContains(dashboard, 'Manage Class Subjects')
+        self.assertContains(dashboard, 'Literature')
+
+        score_entry = self.client.get(reverse('enter_academic_scores'), {'student': student.pk})
+        self.assertIn(subjects[0], list(score_entry.context['subject_options']))
+
+        future_student = Student.objects.create(
+            student_id='CIA/S12026/0002',
+            first_name='Mina',
+            last_name='Lee',
+            class_name='SSS 1',
+        )
+        enroll_student_in_standard_subjects(future_student)
+        self.assertEqual(set(future_student.subjects.all()), set(subjects))
 
     def test_set_current_term_redirects_to_admin_dashboard(self):
         self.client.login(username='teacher', password='pass12345')

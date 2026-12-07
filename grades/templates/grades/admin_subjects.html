@@ -6,7 +6,10 @@
         <h2>Subjects</h2>
         <p>Use subjects as the academic score entry and performance module for {{ current_academic_year }} - {{ current_term_display }}.</p>
     </div>
-    <a class="button button-primary" href="{% url 'enter_academic_scores' %}">Enter scores</a>
+    <div class="teacher-actions">
+        <a class="button button-primary" href="{% url 'manage_class_subjects' %}">Register new subject</a>
+        <a class="button button-secondary" href="{% url 'enter_academic_scores' %}">Enter scores</a>
+    </div>
 </div>
 
 <section class="portal-panel">

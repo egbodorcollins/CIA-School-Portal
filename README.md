@@ -1,391 +1,172 @@
-# CIA School Portal - Comprehensive Student Grade Management System
+# CIA School Portal
 
-## Overview
+A Django web portal for managing student records, academic results, staff workflows, and result publication for CIA School. The application provides separate dashboards and permissions for administrators, class teachers, subject teachers, and students.
 
-The CIA School Portal is a robust, Django-based web application designed to streamline student record management, grade tracking, and academic performance analysis for educational institutions. Built with scalability and user-friendliness in mind, it provides administrators, teachers, and students with powerful tools to manage academic data efficiently.
+## Features
 
-## Key Features
+### Student and school administration
+- Manage student profiles, class assignments, subjects, and staff accounts.
+- Assign teachers to classes or subjects and restrict views and data entry to their responsibilities.
+- Review class and student records, subject lists, and class performance analytics.
+- Let class teachers request class promotions; administrators review and approve requests, including the selected students.
+- Set the active academic year and term for school workflows.
 
-### Student Management
-- Comprehensive student profiles with personal and academic information
-- Enrollment tracking with date stamps
-- Support for diverse student attributes (nationality, state of origin, clubs, sports houses)
-- Unique student ID system for easy identification
+### Results and assessments
+- Record academic scores by student, subject, academic year, and term.
+- Calculate totals from weighted components: homework (5), class work (10), project (5), first test (10), midterm test (10), and exam (60), for 100 marks.
+- Assign letter grades automatically: A (90–100), B (80–89), C (70–79), D (60–69), E (50–59), and F (below 50).
+- Record termly behavioral assessments, including character traits, attendance, and remarks.
+- Review student results and session summaries; generate PDF report cards and session summary reports.
+- Control student access to each term's results. Results become available only when both fee clearance and result approval are recorded.
 
-### Academic Management
-- Flexible subject/course management with credit hours
-- Multi-term grading system (First Term, Second Term, Third Term)
-- Automatic letter grade calculation based on numerical scores
-- Behavioral assessment tracking for holistic student evaluation
+### Communication and account support
+- Publish announcements for everyone, staff, role groups, specific classes, or selected users.
+- Allow users to submit password reset requests for administrator review.
+- Provide authenticated password changes and role-based access to portal areas.
 
-### Grade Tracking
-- Detailed grade recording with component breakdowns (homework, class work, tests, exams)
-- Term-based performance analysis
-- GPA and average calculations
-- Historical grade tracking with timestamps
+## Roles
 
-### Administrative Tools
-- Django Admin interface for data management
-- Bulk import/export capabilities via Excel
-- PDF report generation for grades and analytics
-- User authentication and authorization
+| Role | Main capabilities |
+| --- | --- |
+| Administrator | Manage students, staff, classes, subjects, academic settings, announcements, promotions, password reset requests, and result publication. |
+| Class teacher | Manage assigned-class students, enter academic and behavioral assessments, review class results and analytics, and request promotions. |
+| Subject teacher | Work with assigned subjects and students, enter academic scores, and view subject analytics and results. |
+| Student | View their dashboard and published results, and download available report cards. |
 
-### Data Integrity
-- Automatic validation of marks and term data
-- Foreign key relationships ensuring data consistency
-- Error handling for import operations
+## Technology
 
-## Technology Stack
+- Python and Django
+- SQLite for local development; PostgreSQL is supported through `DATABASE_URL` (including Supabase PostgreSQL connection strings)
+- Django templates, CSS, and JavaScript
+- ReportLab for PDF reports
+- OpenPyXL and pandas for spreadsheet-related utilities
+- WhiteNoise for static files and Gunicorn for deployment
+- Optional Sentry error monitoring via `SENTRY_DSN`
 
-- **Backend**: Django 6.0.4 (Python web framework)
-- **Database**: SQLite (default), PostgreSQL (production-ready)
-- **Data Processing**: Pandas, OpenPyXL
-- **PDF Generation**: ReportLab
-- **Configuration**: Python-Decouple
-- **Monitoring**: Sentry SDK
-- **Frontend**: HTML, CSS, JavaScript (Django templates)
+## Setup
 
-## Project Structure
+### Requirements
 
-```
-CIA School Portal/
-├── db.sqlite3                          # SQLite database file
-├── db.sqlite3.20260427133053.bak       # Database backup
-├── import_grades.py                    # Excel grade import utility
-├── import_teachers.py                  # Teacher import utility
-├── manage.py                           # Django management script
-├── README.md                           # Project documentation
-├── requirements.txt                    # Python dependencies
-├── register.html                       # Registration template (legacy)
-├── cache/                              # Cache directory
-│   └── desktop.ini
-├── grades/                             # Main Django app for grade management
-│   ├── __init__.py
-│   ├── admin.py                        # Django admin configuration
-│   ├── apps.py                         # App configuration
-│   ├── context_processors.py           # Template context processors
-│   ├── decorators.py                   # Custom decorators
-│   ├── forms.py                        # Django forms
-│   ├── models.py                       # Database models (Student, Subject, Grade, etc.)
-│   ├── subject_map.py                  # Subject mapping utilities
-│   ├── tests.py                        # Unit tests
-│   ├── urls.py                         # URL routing for grades app
-│   ├── views.py                        # View functions and classes
-│   ├── management/                     # Django management commands
-│   │   └── commands/
-│   │       ├── compute_session_averages.py
-│   │       └── load_standard_subjects.py
-│   ├── migrations/                     # Database migrations
-│   │   ├── __init__.py
-│   │   ├── 0001_initial.py
-│   │   ├── 0002_alter_grade_letter_grade_alter_grade_semester.py
-│   │   ├── 0003_rename_semester_to_term.py
-│   │   ├── 0004_remove_student_email_remove_student_phone_and_more.py
-│   │   ├── 0005_behavioralgrade.py
-│   │   ├── 0006_student_class_name.py
-│   │   ├── 0007_termsetting_alter_student_student_id_and_more.py
-│   │   ├── 0008_profile.py
-│   │   ├── 0009_grade_class_work_grade_exam_grade_first_test_and_more.py
-│   │   ├── 0010_student_subjects.py
-│   │   ├── 0011_activity.py
-│   │   ├── 0012_alter_behavioralgrade_relationship_with_staff_and_more.py
-│   │   ├── 0013_classpromotionrequest.py
-│   │   ├── 0014_classpromotionrequest_student_pks.py
-│   │   ├── 0015_rename_grades_clas_status_246179_idx_grades_clas_status_9b1691_idx_and_more.py
-│   │   ├── 0016_alter_behavioralgrade_options_alter_grade_options_and_more.py
-│   │   └── 0017_classpromotionrequest_student_pks.py
-│   ├── static/                         # Static files (CSS, JS, images)
-│   │   └── grades/
-│   │       ├── css/
-│   │       └── js/
-│   ├── templates/                      # HTML templates
-│   │   ├── admin/
-│   │   │   └── portal_index.html
-│   │   └── grades/
-│   │       ├── base.html
-│   │       ├── class_analytics.html
-│   │       ├── enter_academic_scores.html
-│   │       ├── enter_behavioral_assessments.html
-│   │       ├── home.html
-│   │       ├── login.html
-│   │       ├── manage_students.html
-│   │       ├── password_change_done.html
-│   │       ├── password_change_form.html
-│   │       ├── register_student_modal.html
-│   │       ├── register_student.html
-│   │       ├── register_teacher.html
-│   │       ├── set_current_term.html
-│   │       ├── student_dashboard.html
-│   │       └── ...
-│   └── templatetags/                   # Custom template tags
-│       ├── __init__.py
-│       └── custom_filters.py
-├── graphic/                            # Graphics and media files
-├── logs/                               # Application logs
-├── RecycleBin/                         # Recycled files
-├── school_portal/                      # Django project configuration
-│   ├── __init__.py
-│   ├── asgi.py                         # ASGI configuration
-│   ├── settings.py                     # Project settings
-│   ├── urls.py                         # Main URL routing
-│   └── wsgi.py                         # WSGI configuration
-└── tools/                              # Utility scripts
-    ├── check_teacher_dashboard.py
-    └── run_tests_capture.py
-```
+- Python 3.8 or later
+- pip
 
-## Installation and Setup
+### Run locally
 
-### Prerequisites
-- Python 3.8 or higher
-- pip (Python package manager)
-- Virtual environment tool (venv or virtualenv)
-- Git (for cloning the repository)
+1. Clone the repository and enter its directory:
 
-### Step-by-Step Installation
-
-1. **Clone the Repository**
    ```bash
    git clone https://github.com/egbodorcollins/CIA-School-Portal.git
    cd CIA-School-Portal
    ```
 
-2. **Create Virtual Environment**
+2. Create and activate a virtual environment:
+
    ```bash
    python -m venv venv
-   # On Windows:
-   venv\Scripts\activate
-   # On macOS/Linux:
+   # Windows PowerShell
+   .\venv\Scripts\Activate.ps1
+   # macOS/Linux
    source venv/bin/activate
    ```
 
-3. **Install Dependencies**
+3. Install dependencies:
+
    ```bash
    pip install -r requirements.txt
    ```
 
-4. **Database Setup**
+4. Create a `.env` file in the project root. At minimum, set a secret key. For local development, SQLite is the default database when `DATABASE_URL` is omitted:
+
+   ```env
+   SECRET_KEY=replace-with-a-long-random-secret
+   DEBUG=True
+   ALLOWED_HOSTS=localhost,127.0.0.1
+   # Optional; omit to use the local db.sqlite3 file
+   # DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/DATABASE
+   # SENTRY_DSN=
+   ```
+
+   `SECRET_KEY` is required. For PostgreSQL, set `DATABASE_URL`; configure `DATABASE_SSL_REQUIRE` as appropriate for the database provider.
+
+5. Apply migrations and create an administrator account:
+
    ```bash
    python manage.py migrate
-   ```
-
-5. **Create Superuser**
-   ```bash
    python manage.py createsuperuser
    ```
-   Follow the prompts to set up an admin account.
 
-6. **Run Development Server**
+6. Start the development server:
+
    ```bash
    python manage.py runserver
    ```
-   Access the application at `http://127.0.0.1:8000/`
 
-### Configuration
+   Open `http://127.0.0.1:8000/`. The Django administration site is at `http://127.0.0.1:8000/admin/`.
 
-Create a `.env` file in the project root for environment-specific settings:
+## Common management commands
 
-```env
-SECRET_KEY=your-secret-key-here
-DEBUG=True
-DATABASE_URL=sqlite:///db.sqlite3  # or PostgreSQL URL
-SENTRY_DSN=your-sentry-dsn-here
+Create standardized subject records for classes and terms:
+
+```bash
+python manage.py load_standard_subjects
+# Optionally limit to a class code, e.g. B1, or update existing names:
+python manage.py load_standard_subjects --class B1 --force
 ```
 
-## Usage Guide
+Calculate stored session averages from available term grades:
 
-### Admin Interface
-Access the Django admin at `http://127.0.0.1:8000/admin/` using your superuser credentials.
-
-#### Managing Students
-1. Navigate to Students → Add Student
-2. Fill in required fields: Student ID, First Name, Last Name, Enrollment Date
-3. Optional: Add nationality, state of origin, club memberships, etc.
-4. Save the record
-
-#### Managing Subjects
-1. Go to Subjects → Add Subject
-2. Enter Course Code, Name, Description, and Credit Hours
-3. Save
-
-#### Recording Grades
-1. Navigate to Grades → Add Grade
-2. Select Student and Subject
-3. Enter numerical marks (0-100)
-4. Choose term and add remarks if needed
-5. Save (letter grade auto-calculates)
-
-#### Behavioral Assessments
-1. Go to Behavioral Grades → Add Behavioral Grade
-2. Select Student and Term
-3. Rate each behavioral trait (A-F scale)
-4. Enter attendance data
-5. Save
-
-### Bulk Operations
-
-#### Importing Grades from Excel
-Prepare an Excel file with the following columns:
-- `student_id`: Existing student ID
-- `subject_code`: Existing subject code
-- `marks`: Numerical score (0-100)
-- `term`: 'first_term', 'second_term', or 'third_term'
-- Optional component columns: `homework`, `class_work`, `project`, `first_test`, `midterm_test`, `exam`
-
-Run the import:
-```python
-python manage.py shell
->>> exec(open('import_grades.py').read())
->>> import_grades_from_excel('path/to/your/file.xlsx')
+```bash
+python manage.py compute_session_averages
+python manage.py compute_session_averages --class B1 --academic-year 2025/2026
 ```
 
-#### Exporting Reports
-Use the admin interface or custom views to export PDF reports of student grades and analytics.
-
-### Database Backups
-
-Create a timestamped backup of users and portal records:
+Create a compressed JSON backup of users and portal data (the newest 30 backups are retained by default):
 
 ```bash
 python manage.py backup_database
+python manage.py backup_database --keep 90
 ```
 
-Backups are written to `backups/` as compressed JSON files. Keep copies outside the project folder too, such as an external drive or cloud storage.
-
-Restore a backup with:
+Backups are written to `backups/`. Restore one with Django's fixture loader:
 
 ```bash
 python manage.py loaddata backups/portal_backup_YYYYMMDD_HHMMSS.json.gz
 ```
 
-The command keeps the newest 30 backups by default. Change that with:
+Keep backups in a separate secure location as well. Database-specific backup and restore procedures may be preferable for large production databases.
 
-```bash
-python manage.py backup_database --keep 90
+## Data model overview
+
+The `grades` application contains the portal's main records:
+
+- **Student** and **Subject**: student identity, class, enrollment, and subject catalog.
+- **Profile**: role, assigned class, and assigned subjects for a Django user.
+- **Grade**: component scores, calculated total and letter grade, academic year, term, and remarks.
+- **BehavioralGrade**: termly behavioral traits, attendance, and remarks.
+- **TermSetting**: the active academic year and term.
+- **ResultPublication**: per-student fee clearance and result approval state for a term.
+- **ClassPromotionRequest**: selected-student promotion requests and review status.
+- **Announcement**, **PasswordResetRequest**, and **Activity**: portal communication, account support, and recorded activity.
+
+Academic years use the `YYYY/YYYY` format, such as `2025/2026`. Terms are first, second, and third term, with a session period available for aggregate results.
+
+## Project layout
+
+```text
+school_portal/       Django project settings and URL configuration
+grades/              Portal app: models, views, forms, templates, static files, migrations
+grades/management/   Database backup and academic data commands
+graphic/             Additional static assets
+import_grades.py     Grade import utility
+import_teachers.py   Teacher import utility
+manage.py            Django management entry point
+requirements.txt     Python dependencies
 ```
 
-## Database Schema
+## Deployment notes
 
-### Student Model
-- `student_id` (CharField, unique): Unique student identifier
-- `first_name` (CharField): Student's first name
-- `last_name` (CharField): Student's last name
-- `nationality` (CharField, default='Nigeria')
-- `state_of_origin` (CharField)
-- `club_and_society` (CharField, optional)
-- `sport_house` (CharField, optional)
-- `date_of_birth` (DateField, optional)
-- `enrollment_date` (DateField)
-- `class_name` (CharField, optional): Current class
-
-### Subject Model
-- `code` (CharField, unique): Course code
-- `name` (CharField): Course name
-- `description` (TextField, optional)
-- `credit_hours` (IntegerField)
-
-### Grade Model
-- `student` (ForeignKey to Student)
-- `subject` (ForeignKey to Subject)
-- `marks` (DecimalField): Overall numerical grade
-- `letter_grade` (CharField): Auto-calculated (A-F)
-- `term` (CharField): 'first_term', 'second_term', 'third_term'
-- `homework`, `class_work`, `project`, `first_test`, `midterm_test`, `exam` (DecimalFields, optional)
-- `remarks` (TextField, optional)
-- `date_recorded` (DateTimeField, auto)
-- `last_updated` (DateTimeField, auto)
-
-### BehavioralGrade Model
-- `student` (ForeignKey to Student)
-- `term` (CharField)
-- Behavioral traits (CharField, A-F): punctuality, relationship_with_staff, politeness, etc.
-- `times_present` (IntegerField)
-- `remarks` (TextField, optional)
-- Timestamps
-
-### Other Models
-- `Profile`: User profile extensions
-- `Activity`: Student activities
-- `ClassPromotionRequest`: Promotion tracking
-- `TermSetting`: Term configuration
-
-## Grading System
-
-### Academic Grades
-- A: 90-100 (Excellent)
-- B: 80-89 (Very Good)
-- C: 70-79 (Good)
-- D: 60-69 (Satisfactory)
-- E: 50-59 (Needs Improvement)
-- F: Below 50 (Fail)
-
-### Behavioral Grades
-- A: Excellent
-- B: Very Good
-- C: Good
-- D: Satisfactory
-- E: Needs Improvement
-- F: Poor
-
-## API Endpoints (Future Development)
-
-While currently admin-focused, future versions will include REST APIs for:
-- Student data retrieval
-- Grade submission
-- Report generation
-- Integration with third-party systems
-
-## Deployment
-
-### Production Setup
-1. Set `DEBUG=False` in settings
-2. Use PostgreSQL database
-3. Configure static files serving
-4. Set up proper logging and monitoring with Sentry
-5. Use a WSGI server like Gunicorn
-
-### Docker Deployment (Optional)
-Add Dockerfile and docker-compose.yml for containerized deployment.
-
-## Testing
-
-Run tests with:
-```bash
-python manage.py test
-```
-
-## Contributing
-
-1. Fork the repository
-2. Create a feature branch
-3. Make changes and add tests
-4. Submit a pull request
+For a production deployment, provide a strong `SECRET_KEY`, set `DEBUG=False`, configure `ALLOWED_HOSTS`, and set a production `DATABASE_URL`. Run migrations and `collectstatic` during deployment, serve the application with a WSGI server such as Gunicorn, and use HTTPS. Configure backups and monitoring for the deployment environment. Do not commit `.env` files or production credentials.
 
 ## License
 
-This project is licensed under the MIT License - see the LICENSE file for details.
-
-## Support
-
-For support, please open an issue on GitHub or contact the development team.
-
-## Changelog
-
-### Version 1.0.0
-- Initial release with core student and grade management
-- Excel import/export functionality
-- PDF report generation
-- Behavioral assessment tracking
-
-## Future Roadmap
-
-- Student dashboard for self-service grade viewing
-- Mobile-responsive web interface
-- Advanced analytics and reporting
-- Integration with learning management systems
-- API development for external integrations
-- Automated notifications and alerts
-
----
-
-For more information, visit the [GitHub Repository](https://github.com/egbodorcollins/CIA-School-Portal).
+No license file is currently included in this repository. Contact the project owner for licensing terms.

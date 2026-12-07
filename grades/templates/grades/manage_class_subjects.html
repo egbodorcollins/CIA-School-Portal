@@ -1,0 +1,49 @@
+{% extends 'grades/base.html' %}
+{% block page_content %}
+<div class="portal-page-header">
+    <div>
+        <p class="portal-kicker">Class setup</p>
+        <h2>Manage Class Subjects</h2>
+        <p>Add a subject once to create all three term versions and enroll the class.</p>
+    </div>
+    <a class="button button-secondary" href="{% url 'teacher_dashboard' %}">Back to dashboard</a>
+</div>
+
+<section class="portal-panel">
+    <div class="portal-panel-header"><h3>Add a subject</h3></div>
+    <form method="post" class="portal-form">
+        {% csrf_token %}
+        {% for field in form %}
+            <div class="form-field">
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {% if field.help_text %}<p class="helper-text">{{ field.help_text }}</p>{% endif %}
+                {% for error in field.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+            </div>
+        {% endfor %}
+        {% for error in form.non_field_errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+        <button class="button button-primary" type="submit">Add subject to class</button>
+    </form>
+</section>
+
+<section class="portal-panel">
+    <div class="portal-panel-header">
+        <h3>{% if selected_class %}{{ selected_class }}{% else %}Current class{% endif %} subjects</h3>
+        <span>{{ current_term_display|default:'Active term' }}</span>
+    </div>
+    {% if class_subjects %}
+        <div class="grades-table release-table">
+            <table>
+                <thead><tr><th>Subject</th><th>Code</th></tr></thead>
+                <tbody>
+                    {% for subject in class_subjects %}
+                        <tr><td>{{ subject.name }}</td><td>{{ subject.code }}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p class="empty-state">No subjects have been added to this class for the active term.</p>
+    {% endif %}
+</section>
+{% endblock %}
