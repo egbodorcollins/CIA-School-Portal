@@ -11,13 +11,13 @@ admin.site.index_template = 'admin/portal_index.html'
 
 @admin.register(Student)
 class StudentAdmin(admin.ModelAdmin):
-    list_display = ['student_id', 'first_name', 'other_names', 'last_name', 'class_name', 'nationality', 'state_of_origin', 'enrollment_date']
-    list_filter = ['enrollment_date', 'nationality', 'state_of_origin', 'class_name']
+    list_display = ['student_id', 'first_name', 'other_names', 'last_name', 'class_name', 'status', 'nationality', 'state_of_origin', 'enrollment_date']
+    list_filter = ['status', 'enrollment_date', 'nationality', 'state_of_origin', 'class_name']
     search_fields = ['student_id', 'first_name', 'other_names', 'last_name', 'state_of_origin', 'class_name']
     readonly_fields = ['enrollment_date']
     fieldsets = (
         ('Personal Information', {
-            'fields': ('student_id', 'first_name', 'other_names', 'last_name', 'class_name', 'nationality', 'state_of_origin')
+            'fields': ('student_id', 'first_name', 'other_names', 'last_name', 'class_name', 'status', 'nationality', 'state_of_origin')
         }),
         ('School Activities', {
             'fields': ('club_and_society', 'subjects'),

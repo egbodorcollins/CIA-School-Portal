@@ -29,7 +29,7 @@ class Command(BaseCommand):
                 self.stdout.write(self.style.WARNING(f'No class name mapping for {key}; skipping'))
                 continue
 
-            students = Student.objects.filter(class_name=class_name)
+            students = Student.objects.filter(status=Student.STATUS_ACTIVE, class_name=class_name)
             subjects = STANDARD_SUBJECTS[key]
 
             if not students.exists():

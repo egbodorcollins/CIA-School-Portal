@@ -55,6 +55,7 @@ urlpatterns = [
     path('teacher/manage-students/promotions/<int:request_id>/approve/', views.approve_class_promotion, name='approve_class_promotion'),
     # Student IDs include slashes, so this route must accept path segments.
     path('teacher/manage-students/delete/<path:student_id>/', views.delete_student, name='delete_student'),
+    path('teacher/manage-students/status/<path:student_id>/', views.update_student_status, name='update_student_status'),
     path('student/dashboard/', views.student_dashboard, name='student_dashboard'),
     path('student/report/pdf/', views.report_card_pdf, name='report_card_pdf'),
     # Password reset requests
