@@ -187,9 +187,9 @@ def _subject_teacher_students(profile, subject=None):
                 class_names.append(class_name)
 
     if class_names:
-        return Student.objects.filter(class_name__in=class_names).order_by('last_name', 'first_name')
+        return Student.objects.filter(status=Student.STATUS_ACTIVE, class_name__in=class_names).order_by('last_name', 'first_name')
 
-    return Student.objects.filter(subjects__in=subject_list).distinct().order_by('last_name', 'first_name')
+    return Student.objects.filter(status=Student.STATUS_ACTIVE, subjects__in=subject_list).distinct().order_by('last_name', 'first_name')
 
 
 def _student_result_period(student, requested_year=None, requested_term=None):
@@ -244,9 +244,9 @@ def _result_access_allowed(student, academic_year, term):
 def _staff_student_queryset(user):
     profile = getattr(user, 'profile', None)
     if profile and profile.role == Profile.ROLE_CLASS_TEACHER and profile.assigned_class:
-        return Student.objects.filter(class_name=profile.assigned_class)
+        return Student.objects.filter(status=Student.STATUS_ACTIVE, class_name=profile.assigned_class)
     if _user_can_approve_promotions(user, profile):
-        return Student.objects.all()
+        return Student.objects.filter(status=Student.STATUS_ACTIVE)
     return Student.objects.none()
 
 
@@ -375,7 +375,7 @@ def _session_entry_rows(student, academic_year):
 
 def _class_options():
     return list(
-        Student.objects.exclude(class_name__isnull=True)
+        Student.objects.filter(status=Student.STATUS_ACTIVE).exclude(class_name__isnull=True)
         .exclude(class_name='')
         .order_by('class_name')
         .values_list('class_name', flat=True)
@@ -395,7 +395,7 @@ def _admin_dashboard_context():
     ).count()
     fee_cleared_count = current_publications.filter(is_fee_cleared=True).count()
     approved_count = current_publications.filter(is_results_approved=True).count()
-    total_students = Student.objects.count()
+    total_students = Student.objects.filter(status=Student.STATUS_ACTIVE).count()
     staff_profiles = Profile.objects.exclude(role=Profile.ROLE_STUDENT)
     pending_promotions = ClassPromotionRequest.objects.filter(
         status=ClassPromotionRequest.STATUS_PENDING,
@@ -411,16 +411,16 @@ def _admin_dashboard_context():
         'teacher_count': staff_profiles.filter(
             role__in=[Profile.ROLE_CLASS_TEACHER, Profile.ROLE_SUBJECT_TEACHER],
         ).count(),
-        'class_count': Student.objects.exclude(class_name__isnull=True).exclude(class_name='').values('class_name').distinct().count(),
-        'grade_count': Grade.objects.filter(academic_year=current_academic_year, term=current_term).count(),
-        'behavioral_count': BehavioralGrade.objects.filter(academic_year=current_academic_year, term=current_term).count(),
+        'class_count': Student.objects.filter(status=Student.STATUS_ACTIVE).exclude(class_name__isnull=True).exclude(class_name='').values('class_name').distinct().count(),
+        'grade_count': Grade.objects.filter(student__status=Student.STATUS_ACTIVE, academic_year=current_academic_year, term=current_term).count(),
+        'behavioral_count': BehavioralGrade.objects.filter(student__status=Student.STATUS_ACTIVE, academic_year=current_academic_year, term=current_term).count(),
         'released_count': released_count,
         'fee_cleared_count': fee_cleared_count,
         'approved_count': approved_count,
         'locked_count': max(total_students - released_count, 0),
         'pending_promotion_count': ClassPromotionRequest.objects.filter(status=ClassPromotionRequest.STATUS_PENDING).count(),
         'pending_promotions': pending_promotions,
-        'class_summaries': Student.objects.exclude(class_name__isnull=True)
+        'class_summaries': Student.objects.filter(status=Student.STATUS_ACTIVE).exclude(class_name__isnull=True)
         .exclude(class_name='')
         .values('class_name')
         .annotate(student_count=Count('id'))
@@ -636,13 +636,15 @@ def admin_classes(request):
     class_rows = []
     class_names = _class_options()
     for class_name in class_names:
-        students = Student.objects.filter(class_name=class_name)
+        students = Student.objects.filter(status=Student.STATUS_ACTIVE, class_name=class_name)
         grade_qs = Grade.objects.filter(
+            student__status=Student.STATUS_ACTIVE,
             student__class_name=class_name,
             academic_year=current_academic_year,
             term=current_term,
         )
         behavior_count = BehavioralGrade.objects.filter(
+            student__status=Student.STATUS_ACTIVE,
             student__class_name=class_name,
             academic_year=current_academic_year,
             term=current_term,
@@ -677,8 +679,9 @@ def admin_classes(request):
 @admin_required
 def admin_class_detail(request, class_name):
     current_academic_year, current_term = _current_period()
-    students = Student.objects.filter(class_name=class_name).order_by('last_name', 'first_name')
+    students = Student.objects.filter(status=Student.STATUS_ACTIVE, class_name=class_name).order_by('last_name', 'first_name')
     grade_qs = Grade.objects.filter(
+        student__status=Student.STATUS_ACTIVE,
         student__class_name=class_name,
         academic_year=current_academic_year,
         term=current_term,
@@ -701,6 +704,7 @@ def admin_class_detail(request, class_name):
         'average': grade_qs.aggregate(average=Avg('marks'))['average'],
         'grade_count': grade_qs.count(),
         'behavior_count': BehavioralGrade.objects.filter(
+            student__status=Student.STATUS_ACTIVE,
             student__class_name=class_name,
             academic_year=current_academic_year,
             term=current_term,
@@ -719,15 +723,15 @@ def admin_subjects(request):
     current_academic_year, current_term = _current_period()
     subjects = (
         Subject.objects.annotate(
-            student_count=Count('students', distinct=True),
+            student_count=Count('students', filter=Q(students__status=Student.STATUS_ACTIVE), distinct=True),
             current_grade_count=Count(
                 'grades',
-                filter=Q(grades__academic_year=current_academic_year, grades__term=current_term),
+                filter=Q(grades__student__status=Student.STATUS_ACTIVE, grades__academic_year=current_academic_year, grades__term=current_term),
                 distinct=True,
             ),
             current_average=Avg(
                 'grades__marks',
-                filter=Q(grades__academic_year=current_academic_year, grades__term=current_term),
+                filter=Q(grades__student__status=Student.STATUS_ACTIVE, grades__academic_year=current_academic_year, grades__term=current_term),
             ),
         )
         .order_by('name', 'code')
@@ -746,11 +750,12 @@ def admin_subject_detail(request, subject_id):
     current_academic_year, current_term = _current_period()
     subject = get_object_or_404(Subject, pk=subject_id)
     grades = Grade.objects.filter(
+        student__status=Student.STATUS_ACTIVE,
         subject=subject,
         academic_year=current_academic_year,
         term=current_term,
     ).select_related('student').order_by('student__class_name', 'student__last_name')
-    students = Student.objects.filter(subjects=subject).order_by('class_name', 'last_name', 'first_name')
+    students = Student.objects.filter(status=Student.STATUS_ACTIVE, subjects=subject).order_by('class_name', 'last_name', 'first_name')
     class_rows = (
         grades.values('student__class_name')
         .annotate(average=Avg('marks'), entries=Count('id'))
@@ -777,7 +782,7 @@ def admin_students(request):
     selected_class = request.GET.get('class') or ''
     search = (request.GET.get('q') or '').strip()
     sort = request.GET.get('sort') or 'name'
-    students = Student.objects.all()
+    students = Student.objects.all()  # Former students remain searchable for historical records.
     class_options = _class_options()
     if selected_class and selected_class in class_options:
         students = students.filter(class_name=selected_class)
@@ -804,6 +809,7 @@ def admin_students(request):
         'selected_class': selected_class,
         'search': search,
         'sort': sort,
+        'student_status_choices': Student.STATUS_CHOICES,
         'sort_options': [
             {'value': 'name', 'label': 'Name A-Z'},
             {'value': 'class', 'label': 'Class'},
@@ -972,7 +978,7 @@ def admin_promotion(request):
     ).select_related('requested_by')
     promotion_rows = []
     for from_class, to_class in CLASS_PROGRESSION.items():
-        student_count = Student.objects.filter(class_name=from_class).count()
+        student_count = Student.objects.filter(status=Student.STATUS_ACTIVE, class_name=from_class).count()
         if not student_count:
             continue
         pending = next((item for item in pending_requests if item.from_class == from_class), None)
@@ -1000,7 +1006,7 @@ def admin_promotion_class(request, class_name):
         messages.error(request, 'The selected class does not have a configured next class.')
         return redirect('admin_promotion')
 
-    students = Student.objects.filter(class_name=class_name).order_by('last_name', 'first_name')
+    students = Student.objects.filter(status=Student.STATUS_ACTIVE, class_name=class_name).order_by('last_name', 'first_name')
     pending_request = ClassPromotionRequest.objects.filter(
         from_class=class_name,
         status=ClassPromotionRequest.STATUS_PENDING,
@@ -1024,19 +1030,20 @@ def admin_results(request):
         academic_year=current_academic_year,
         term=current_term,
     )
-    grade_count = Grade.objects.filter(academic_year=current_academic_year, term=current_term).count()
-    student_count = Student.objects.count()
+    grade_count = Grade.objects.filter(student__status=Student.STATUS_ACTIVE, academic_year=current_academic_year, term=current_term).count()
+    student_count = Student.objects.filter(status=Student.STATUS_ACTIVE).count()
     approved_count = publications.filter(is_results_approved=True).count()
     released_count = publications.filter(is_fee_cleared=True, is_results_approved=True).count()
 
     class_rows = []
     for class_name in _class_options():
-        class_students = Student.objects.filter(class_name=class_name)
-        class_publications = publications.filter(student__class_name=class_name)
+        class_students = Student.objects.filter(status=Student.STATUS_ACTIVE, class_name=class_name)
+        class_publications = publications.filter(student__status=Student.STATUS_ACTIVE, student__class_name=class_name)
         class_rows.append({
             'name': class_name,
             'student_count': class_students.count(),
             'grade_count': Grade.objects.filter(
+                student__status=Student.STATUS_ACTIVE,
                 student__class_name=class_name,
                 academic_year=current_academic_year,
                 term=current_term,
@@ -1128,9 +1135,9 @@ def teacher_dashboard(request):
     class_subjects = Subject.objects.none()
 
     if profile.role == 'admin':
-        students = Student.objects.all().order_by('last_name')
+        students = Student.objects.filter(status=Student.STATUS_ACTIVE).order_by('last_name')
     elif profile.role == 'class_teacher':
-        students = Student.objects.filter(class_name=profile.assigned_class).order_by('last_name')
+        students = Student.objects.filter(status=Student.STATUS_ACTIVE, class_name=profile.assigned_class).order_by('last_name')
         class_subjects = _class_subjects(profile.assigned_class, _current_period()[1])
     elif profile.role == 'subject_teacher':
         assigned_subjects = _subject_teacher_subjects(profile, _current_period()[1])
@@ -1189,7 +1196,7 @@ def manage_class_subjects(request):
                     defaults={'name': form.cleaned_data['name']},
                 )
                 created_subjects.append(subject)
-            students = Student.objects.filter(class_name=selected_class)
+            students = Student.objects.filter(status=Student.STATUS_ACTIVE, class_name=selected_class)
             for student in students.iterator():
                 student.subjects.add(*created_subjects)
         messages.success(request, f"{form.cleaned_data['name']} added to {selected_class} for all three terms and enrolled for {students.count()} students.")
@@ -1537,12 +1544,13 @@ def class_analytics(request):
         subject_students = Student.objects.none()
         if selected_subject:
             all_grades = Grade.objects.filter(
+                student__status=Student.STATUS_ACTIVE,
                 subject=selected_subject,
             ).select_related('student', 'subject')
             current_grades = all_grades.filter(academic_year=current_academic_year, term=current_term)
             subject_students = _subject_teacher_students(profile, selected_subject)
     else:
-        all_grades = Grade.objects.filter(student__class_name=selected_class).select_related('student', 'subject')
+        all_grades = Grade.objects.filter(student__status=Student.STATUS_ACTIVE, student__class_name=selected_class).select_related('student', 'subject')
         current_grades = all_grades.filter(academic_year=current_academic_year, term=current_term)
         subject_students = Student.objects.none()
 
@@ -1628,7 +1636,7 @@ def class_analytics(request):
         'bottom_students': bottom_students,
         'term_averages': term_averages,
         'total_grade_entries': current_grades.count(),
-        'student_count': subject_students.count() if is_subject_analytics else (Student.objects.filter(class_name=selected_class).count() if selected_class else 0),
+        'student_count': subject_students.count() if is_subject_analytics else (Student.objects.filter(status=Student.STATUS_ACTIVE, class_name=selected_class).count() if selected_class else 0),
     })
 
 
@@ -1667,9 +1675,9 @@ def enter_academic_scores(request):
 
     # Prepare students available for selection based on user's role
     if profile and profile.role == Profile.ROLE_ADMIN:
-        students_for_select = Student.objects.all().order_by('last_name')
+        students_for_select = Student.objects.filter(status=Student.STATUS_ACTIVE).order_by('last_name')
     elif profile and profile.role == Profile.ROLE_CLASS_TEACHER and profile.assigned_class:
-        students_for_select = Student.objects.filter(class_name=profile.assigned_class).order_by('last_name')
+        students_for_select = Student.objects.filter(status=Student.STATUS_ACTIVE, class_name=profile.assigned_class).order_by('last_name')
     elif profile and profile.role == Profile.ROLE_SUBJECT_TEACHER:
         students_for_select = _subject_teacher_students(profile, selected_subject)
     else:
@@ -1713,7 +1721,7 @@ def enter_academic_scores(request):
 
         # Restrict student/subject querysets based on role
         if profile and profile.role == Profile.ROLE_CLASS_TEACHER and profile.assigned_class:
-            form.fields['student'].queryset = Student.objects.filter(class_name=profile.assigned_class)
+            form.fields['student'].queryset = Student.objects.filter(status=Student.STATUS_ACTIVE, class_name=profile.assigned_class)
         if profile and profile.role == Profile.ROLE_SUBJECT_TEACHER:
             form.fields['student'].queryset = students_for_select
             form.fields['subject'].queryset = assigned_subjects
@@ -1778,7 +1786,7 @@ def enter_academic_scores(request):
             })
 
         if profile and profile.role == Profile.ROLE_CLASS_TEACHER and profile.assigned_class:
-            form.fields['student'].queryset = Student.objects.filter(class_name=profile.assigned_class)
+            form.fields['student'].queryset = Student.objects.filter(status=Student.STATUS_ACTIVE, class_name=profile.assigned_class)
         if profile and profile.role == Profile.ROLE_SUBJECT_TEACHER:
             form.fields['student'].queryset = students_for_select
             form.fields['subject'].queryset = assigned_subjects
@@ -1836,9 +1844,9 @@ def enter_behavioral_assessments(request):
     profile = getattr(request.user, 'profile', None)
 
     if profile and profile.role == Profile.ROLE_CLASS_TEACHER and profile.assigned_class:
-        students_for_select = Student.objects.filter(class_name=profile.assigned_class).order_by('last_name')
+        students_for_select = Student.objects.filter(status=Student.STATUS_ACTIVE, class_name=profile.assigned_class).order_by('last_name')
     else:
-        students_for_select = Student.objects.all().order_by('last_name')
+        students_for_select = Student.objects.filter(status=Student.STATUS_ACTIVE).order_by('last_name')
 
     selected_student = None
     sel_student_pk = request.GET.get('student') or request.POST.get('student')
@@ -1989,7 +1997,7 @@ def manage_students(request):
         to_class = CLASS_PROGRESSION.get(from_class)
         if to_class:
             promotion_from_class = from_class
-            for s in Student.objects.filter(class_name=from_class).order_by('last_name', 'first_name'):
+            for s in Student.objects.filter(status=Student.STATUS_ACTIVE, class_name=from_class).order_by('last_name', 'first_name'):
                 promotion_students.append({
                     'student': s,
                     'to_class': to_class,
@@ -2012,7 +2020,7 @@ def manage_students(request):
     promotion_options = []
     if can_approve_promotions and not promotion_students:
         for from_class, to_class in CLASS_PROGRESSION.items():
-            count = Student.objects.filter(class_name=from_class).count()
+            count = Student.objects.filter(status=Student.STATUS_ACTIVE, class_name=from_class).count()
             if count:
                 promotion_options.append({
                     'from_class': from_class,
@@ -2033,6 +2041,8 @@ def manage_students(request):
         'promotion_options': promotion_options,
         'pending_promotion_requests': pending_promotion_requests,
         'can_approve_promotions': can_approve_promotions,
+        'can_manage_student_status': _user_can_approve_promotions(request.user, profile),
+        'student_status_choices': Student.STATUS_CHOICES,
         'class_options': class_options,
         'selected_class': selected_class,
         'search': search,
@@ -2058,6 +2068,22 @@ def delete_student(request, student_id):
         messages.success(request, 'Student has been removed from the portal.')
     else:
         messages.error(request, 'Student not found.')
+    return redirect('manage_students')
+
+
+@login_required
+@admin_required
+@require_POST
+def update_student_status(request, student_id):
+    status = request.POST.get('status')
+    if status not in {Student.STATUS_ACTIVE, Student.STATUS_LEFT, Student.STATUS_EXPELLED}:
+        messages.error(request, 'Choose a valid student status.')
+    else:
+        student = get_object_or_404(Student, student_id=student_id)
+        student.status = status
+        student.save(update_fields=['status'])
+        label = student.get_status_display()
+        messages.success(request, f'{student.full_name} is now marked {label.lower()}.')
     return redirect('manage_students')
 
 
@@ -2103,7 +2129,7 @@ def promote_class(request):
         return redirect('manage_students')
  
     # Confirm all selected PKs actually belong to from_class (security check)
-    valid_students = Student.objects.filter(pk__in=student_pks, class_name=from_class)
+    valid_students = Student.objects.filter(status=Student.STATUS_ACTIVE, pk__in=student_pks, class_name=from_class)
     if valid_students.count() != len(student_pks):
         messages.error(request, 'One or more selected students do not belong to the specified class.')
         return redirect('manage_students')
@@ -2762,7 +2788,9 @@ def _term_report_pdf_bytes(student, selected_academic_year, selected_term):
         term=selected_term,
     ).first()
 
-    class_students = Student.objects.filter(class_name=student.class_name)
+    class_students = Student.objects.filter(status=Student.STATUS_ACTIVE, class_name=student.class_name)
+    if student.status != Student.STATUS_ACTIVE:
+        class_students = class_students | Student.objects.filter(pk=student.pk)
     class_count = class_students.count()
 
     def average_for(student_obj):

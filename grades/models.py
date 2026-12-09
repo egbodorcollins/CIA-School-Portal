@@ -43,6 +43,14 @@ def validate_academic_year(value):
 
 class Student(models.Model):
     """Model for storing student information"""
+    STATUS_ACTIVE = 'active'
+    STATUS_LEFT = 'left'
+    STATUS_EXPELLED = 'expelled'
+    STATUS_CHOICES = [
+        (STATUS_ACTIVE, 'Active'),
+        (STATUS_LEFT, 'Left school'),
+        (STATUS_EXPELLED, 'Expelled'),
+    ]
     student_id = models.CharField(max_length=20, unique=True, db_index=True, help_text="Unique student ID")
     first_name = models.CharField(max_length=100)
     other_names = models.CharField(max_length=100, blank=True, null=True)
@@ -53,6 +61,7 @@ class Student(models.Model):
     club_and_society = models.CharField(max_length=100, blank=True, null=True)
     date_of_birth = models.DateField(blank=True, null=True)
     enrollment_date = models.DateField(default=datetime.today)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default=STATUS_ACTIVE, db_index=True)
     subjects = models.ManyToManyField('Subject', blank=True, related_name='students', help_text='Subjects the student is enrolled in for the current term')
     
     class Meta:
